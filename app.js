@@ -89,7 +89,8 @@
 
     let h = '';
     if (p.sample) h += '<p class="sample">Sample product, not a real scan</p>';
-    h += `<div class="prod">${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}<div><h2>${esc(p.name)}</h2><div class="meta">${[
+    const big = p.img && p.img.replace(/\.\d+\.jpg$/, '.400.jpg');
+    h += `<div class="prod">${p.img ? `<a href="${esc(big)}" target="_blank" rel="noopener" title="See the pack photo"><img src="${esc(p.img)}" alt="Pack photo"></a>` : ''}<div><h2>${esc(p.name)}</h2><div class="meta">${[
       p.brand && esc(p.brand), p.code && !p.egg && `Barcode ${esc(p.code)}`,
       p.egg && (p.egg.cc === 'UK' ? `Laid in the UK · farm ID ${esc(p.egg.farm || 'not given')}` : `Laid in country code ${esc(p.egg.cc)} · farm ID ${esc(p.egg.farm || 'not given')}`),
       sp && `<span class="tag">${esc(SPECIES[sp].name)}</span>`,
@@ -110,6 +111,12 @@
     if (mixed) {
       h += `<div class="lab warn"><h3>More than one animal product?</h3><p>This looks like it contains ${mixed.map((k) => esc(SPECIES[k].name.toLowerCase())).join(' and ')}. A label such as “free range” may apply to only one of them. We’ve treated it as ${esc(SPECIES[sp].name.toLowerCase())}: <a href="#manual">change the product type</a> if that’s wrong.</p></div>`;
     }
+    if (!labs.length) {
+      h += `<div class="lab ask"><h3>Can you see any of these on the pack?</h3>
+        <p>${p.code && !p.egg && !p.sample ? 'Open Food Facts has no label information for this product. ' : ''}Tap any that appear on the front or back${p.img ? `, or <a href="${esc(big)}" target="_blank" rel="noopener">check the pack photo</a>` : ''}:</p>
+        <div class="chips">${LABELS.filter((l) => l.sp === sp).map((l) => `<button class="chip" type="button" data-l="${l.id}" aria-pressed="false">${esc(l.name)}</button>`).join('')}</div>
+        ${p.code && !p.egg && !p.sample ? `<p class="srcs">Seen a label? <a href="https://world.openfoodfacts.org/cgi/product.pl?type=edit&amp;code=${esc(p.code)}" target="_blank" rel="noopener">Add it on Open Food Facts</a> so the next scan finds it.</p>` : ''}</div>`;
+    }
     if (tier) h += `<div class="fig" role="img" aria-label="${esc(sceneAlt(top))}"><svg id="scene"></svg></div>`;
 
     const cards = ranked.length ? ranked : [base];
@@ -117,7 +124,7 @@
       const t = l.tier;
       h += `<div class="lab"><h3>${esc(l.name)}${l.code !== undefined ? ` <span class="tag">Egg code ${l.code}</span>` : ''}${t ? ` <span class="tag">${esc(TIERS[t].short)}</span>` : (t === 0 ? ' <span class="tag">Not a welfare label</span>' : '')}</h3>
         <div class="cols">
-          <div class="yes"><h4>Guaranteed</h4><ul>${l.yes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+          <div class="yes"><h4>${l === base && !t ? 'Typical in the UK, and the law' : 'Guaranteed'}</h4><ul>${l.yes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
           ${l.no.length ? `<div class="no"><h4>Not guaranteed</h4><ul>${l.no.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         </div>
         ${l.src.length ? `<div class="srcs">Source: ${l.src.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>`).join(', ')}</div>` : ''}</div>`;
@@ -244,12 +251,14 @@
     if (state.sp !== b.dataset.sp) { state.sp = b.dataset.sp; state.labels = []; state.mixed = null; }
     syncManual(); render(); remember();
   });
-  $('#labels').addEventListener('click', (e) => {
+  const toggleLabel = (e) => {
     const b = e.target.closest('[data-l]'); if (!b) return;
     const id = b.dataset.l;
     state.labels = state.labels.includes(id) ? state.labels.filter((x) => x !== id) : [...state.labels, id];
     syncManual(); render(); remember();
-  });
+  };
+  $('#labels').addEventListener('click', toggleLabel);
+  $('#result').addEventListener('click', toggleLabel);
 
   // ---------- Samples, history
   $('#samples').innerHTML = SAMPLES.map((s, i) => `<button class="chip" type="button" data-i="${i}">${esc(s.name)}</button>`).join('');
