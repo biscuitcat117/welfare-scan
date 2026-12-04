@@ -156,11 +156,16 @@
       return;
     }
 
+    // Headline: what the label means in plain English, or what silence usually means.
     h += `<div class="verdict" style="--c:${TIER_COL[tier] || 'var(--line)'}">
-      <div class="meter" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<span class="${i <= tier ? 'on' : ''}"></span>`).join('')}</div>
-      <div class="meter-l"><span>Legal minimum</span><span>Highest</span></div>
-      <div class="vt">${tier ? esc(TIERS[tier].name) : 'Production method unknown'}</div>
-      <p class="vf">${tier ? esc(top.fact || '') : 'No welfare label found, so we can’t score it. Check the pack for one of the labels below.'}</p></div>`;
+      <div class="vt">${tier ? esc(top.plain || top.fact) : esc(base.silentTitle)}</div>
+      ${tier ? '' : `<p class="vf">${esc(base.silent)}</p>`}
+      <div class="score">
+        <div class="meter" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<span class="${i <= tier ? 'on' : ''}"></span>`).join('')}</div>
+        <div class="meter-l"><span>${tier ? `<b>${tier}/5</b> · ${esc(TIERS[tier].name)}` : 'Not scored: no welfare claim found'}</span><span>Legal minimum → highest</span></div>
+      </div>
+      ${tier ? `<p class="vf small">${esc(top.fact || '')}</p>` : (sp === 'eggs' ? '' : `<p class="srcs">Exceptions: ${sp === 'dairy' ? 'some supermarkets source higher welfare milk across a range without saying so on each pack, and imported cheese and dairy follow their own country’s rules.' : 'pies, sandwiches and ready meals rarely say how the meat was farmed; some supermarkets source higher welfare across a range without saying so on each pack; imported meat follows its own country’s rules.'}</p>`)}
+    </div>`;
     if (mixed) {
       h += `<div class="lab warn"><h3>More than one animal product?</h3><p>This looks like it contains ${mixed.map((k) => esc(SPECIES[k].name.toLowerCase())).join(' and ')}. A label such as “free range” may apply to only one of them. We’ve treated it as ${esc(SPECIES[sp].name.toLowerCase())}: <a href="#manual">change the product type</a> if that’s wrong.</p></div>`;
     }
