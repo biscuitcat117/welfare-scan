@@ -122,3 +122,6 @@ input{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:10
 @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .lab.warn{border-left:4px solid var(--straw);padding-left:12px}
 .lab.ask{border-left:4px solid var(--straw);padding-left:12px}.lab.ask .chips{margin-top:10px}
+.tag.photo{color:var(--ink);border-color:var(--straw)}
+.linkbtn{all:unset;cursor:pointer;color:var(--green-2);text-decoration:underline;margin-left:4px}
+.linkbtn:focus-visible{outline:2px solid var(--green-2)}

@@ -31,12 +31,62 @@
     return LABELS.filter((l) => l.sp === sp && l.match.test(hay)).map((l) => l.id);
   }
 
+  // ---------- Reading the pack photos
+  // Open Food Facts runs text recognition on every uploaded photo and publishes the result.
+  // Volunteers often photograph a pack without typing in its labels, so we search that text too.
+  const SP_WORDS = {
+    eggs: 'eggs?|hens?', chicken: 'chickens?|poultry|turkeys?|birds?', pork: 'pork|pigs?|bacon|ham|gammon|sausages?|sows?',
+    beef: 'beef|cattle|steaks?', lamb: 'lamb|sheep|mutton', dairy: 'milk|cows?|cheese|dairy|butter|herds?',
+  };
+  // Words that also turn up in ingredient lists ("organic sugar", "free range egg glaze") only count
+  // when they sit next to the animal, e.g. "free range pork" or "eggs from caged hens".
+  const GENERIC = /organic|free range|grass|corn|maize|barn|caged|colony|enriched/;
+  const ocrRules = {};
+  function ocrRule(l) {
+    if (ocrRules[l.id]) return ocrRules[l.id];
+    const alts = l.match.source.split('|');
+    const gen = alts.filter((a) => GENERIC.test(a)), spec = alts.filter((a) => !GENERIC.test(a));
+    if (/red tractor/.test(l.match.source)) spec.push('red trac', 'certified standards'); // the logo, as text recognition reads it
+    const w = SP_WORDS[l.sp], parts = [];
+    if (spec.length) parts.push(`\\b(?:${spec.join('|')})`);
+    if (gen.length) {
+      const g = gen.join('|');
+      parts.push(`\\b(?:${g})\\W+(?:\\w+\\W+){0,2}?(?:${w})\\b`, `\\b(?:${w})\\W+(?:\\w+\\W+){0,2}?(?:${g})`);
+    }
+    return (ocrRules[l.id] = new RegExp(parts.join('|')));
+  }
+  function photoPath(code) {
+    if (code.length <= 8) return code;
+    return code.padStart(13, '0').replace(/^(\d{3})(\d{3})(\d{3})(\d+)$/, '$1/$2/$3/$4');
+  }
+  async function readPhotos(code, ids, sp) {
+    const texts = await Promise.all(ids.slice(0, 6).map(async (i) => {
+      try {
+        const r = await fetch(`https://images.openfoodfacts.org/images/products/${photoPath(code)}/${i}.json`);
+        if (!r.ok) return '';
+        return (await r.json()).responses?.[0]?.fullTextAnnotation?.text || '';
+      } catch { return ''; }
+    }));
+    if (state.product.code !== code || state.sp !== sp) return; // the user has moved on
+    const text = texts.join(' \n ').toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ');
+    const found = {};
+    for (const l of LABELS) {
+      if (l.sp !== sp || state.labels.includes(l.id)) continue;
+      const m = ocrRule(l).exec(text);
+      if (m) found[l.id] = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).trim();
+    }
+    state.labels = [...state.labels, ...Object.keys(found)];
+    state.photo = { read: texts.filter(Boolean).length, found };
+    msg(Object.keys(found).length ? 'Found it. Labels read from the pack photo.' : 'Found it.');
+    render(); syncManual(); remember();
+  }
+
   // ---------- Lookup (Open Food Facts)
   async function lookup(raw) {
     const code = String(raw).replace(/\D/g, '');
     if (code.length < 8 || code.length > 14) return msg('A barcode is 8 to 14 digits.', true);
     msg('Looking up ' + code + '…');
-    const fields = 'code,product_name,product_name_en,generic_name,brands,labels,labels_tags,categories_tags,origins,image_front_small_url';
+    const fields = 'code,product_name,product_name_en,generic_name,brands,labels,labels_tags,categories_tags,origins,image_front_small_url,images';
     let data;
     try {
       const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${fields}`);
@@ -57,9 +107,12 @@
       product: { name: p.product_name || p.product_name_en || p.generic_name || 'Unnamed product', brand: p.brands, img: p.image_front_small_url, origins: p.origins, code },
       sp, labels: matchLabels(sp, hay), mixed: allSpecies(hay),
     };
-    msg(sp ? 'Found it.' : 'Found it, but couldn’t tell what kind of product it is. Pick one below.');
+    const ids = Object.keys(p.images || {}).filter((k) => /^\d+$/.test(k)).sort((a, b) => b - a);
+    if (sp && ids.length) state.photo = { reading: true };
+    msg(!sp ? 'Found it, but couldn’t tell what kind of product it is. Pick one below.' : ids.length ? 'Found it. Reading the pack photos…' : 'Found it.');
     render(); syncManual(); remember();
     $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (sp && ids.length) readPhotos(code, ids, sp);
   }
 
   function eggCode(raw) {
@@ -113,7 +166,7 @@
     }
     if (!labs.length) {
       h += `<div class="lab ask"><h3>Can you see any of these on the pack?</h3>
-        <p>${p.code && !p.egg && !p.sample ? 'Open Food Facts has no label information for this product. ' : ''}Tap any that appear on the front or back${p.img ? `, or <a href="${esc(big)}" target="_blank" rel="noopener">check the pack photo</a>` : ''}:</p>
+        <p>${p.code && !p.egg && !p.sample ? 'Open Food Facts has no label information for this product' + (state.photo?.reading ? '. Reading the text on its pack photos…' : state.photo?.read ? `, and we couldn’t spot one in the text of its ${state.photo.read === 1 ? 'pack photo' : state.photo.read + ' pack photos'}. ` : '. ') : ''}${state.photo?.reading ? ' Meanwhile, tap' : 'Tap'} any that appear on the front or back${p.img ? `, or <a href="${esc(big)}" target="_blank" rel="noopener">check the pack photo</a>` : ''}:</p>
         <div class="chips">${LABELS.filter((l) => l.sp === sp).map((l) => `<button class="chip" type="button" data-l="${l.id}" aria-pressed="false">${esc(l.name)}</button>`).join('')}</div>
         ${p.code && !p.egg && !p.sample ? `<p class="srcs">Seen a label? <a href="https://world.openfoodfacts.org/cgi/product.pl?type=edit&amp;code=${esc(p.code)}" target="_blank" rel="noopener">Add it on Open Food Facts</a> so the next scan finds it.</p>` : ''}</div>`;
     }
@@ -121,12 +174,13 @@
 
     const cards = ranked.length ? ranked : [base];
     for (const l of [...cards, ...info]) {
-      const t = l.tier;
-      h += `<div class="lab"><h3>${esc(l.name)}${l.code !== undefined ? ` <span class="tag">Egg code ${l.code}</span>` : ''}${t ? ` <span class="tag">${esc(TIERS[t].short)}</span>` : (t === 0 ? ' <span class="tag">Not a welfare label</span>' : '')}</h3>
+      const t = l.tier, seen = state.photo?.found?.[l.id];
+      h += `<div class="lab"><h3>${esc(l.name)}${seen ? ' <span class="tag photo">Read from pack photo</span>' : ''}${l.code !== undefined ? ` <span class="tag">Egg code ${l.code}</span>` : ''}${t ? ` <span class="tag">${esc(TIERS[t].short)}</span>` : (t === 0 ? ' <span class="tag">Not a welfare label</span>' : '')}</h3>
         <div class="cols">
           <div class="yes"><h4>${l === base && !t ? 'Typical in the UK, and the law' : 'Guaranteed'}</h4><ul>${l.yes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
           ${l.no.length ? `<div class="no"><h4>Not guaranteed</h4><ul>${l.no.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         </div>
+        ${seen ? `<p class="srcs">Text on the pack photo: “…${esc(seen)}…” <button type="button" class="linkbtn" data-l="${l.id}">Not on the pack? Remove</button></p>` : ''}
         ${l.src.length ? `<div class="srcs">Source: ${l.src.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>`).join(', ')}</div>` : ''}</div>`;
     }
 
@@ -248,7 +302,7 @@
   }
   $('#species').addEventListener('click', (e) => {
     const b = e.target.closest('[data-sp]'); if (!b) return;
-    if (state.sp !== b.dataset.sp) { state.sp = b.dataset.sp; state.labels = []; state.mixed = null; }
+    if (state.sp !== b.dataset.sp) { state.sp = b.dataset.sp; state.labels = []; state.mixed = null; state.photo = null; }
     syncManual(); render(); remember();
   });
   const toggleLabel = (e) => {
