@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welfare Scan</title>
+<meta name="description" content="Scan UK meat, eggs and cheese to see what the welfare labels actually guarantee.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <h1>Welfare Scan</h1>
+    <p class="lede">Scan a UK pack of meat, eggs or cheese to see how the animals were kept, and what the label doesn’t promise.</p>
+  </div>
+</header>
+
+<main class="wrap grid">
+  <section class="panel scan" aria-labelledby="scan-h">
+    <h2 id="scan-h">Scan a barcode</h2>
+    <div id="reader" class="reader"><p class="reader-idle">Camera is off</p></div>
+    <div class="row">
+      <button id="cam" class="btn primary" type="button">Start camera</button>
+      <label class="btn" for="photo">Use a photo</label>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <p id="scan-msg" class="msg" role="status"></p>
+
+    <form id="code-form" class="field">
+      <label for="code">Or type the barcode</label>
+      <div class="inline">
+        <input id="code" inputmode="numeric" autocomplete="off" placeholder="e.g. 5000000000000" pattern="[0-9 ]*">
+        <button class="btn" type="submit">Look up</button>
+      </div>
+    </form>
+
+    <form id="egg-form" class="field">
+      <label for="egg">Eggs: type the code stamped on the shell</label>
+      <div class="inline">
+        <input id="egg" autocomplete="off" placeholder="e.g. 1UK12345" autocapitalize="characters">
+        <button class="btn" type="submit">Check</button>
+      </div>
+    </form>
+
+    <div class="examples">
+      <p>Try a sample:</p>
+      <div class="chips" id="samples"></div>
+    </div>
+
+    <div id="history-wrap" class="history" hidden>
+      <h3>Recent</h3>
+      <ul id="history"></ul>
+    </div>
+  </section>
+
+  <section class="panel result" id="result" aria-live="polite"></section>
+</main>
+
+<section class="wrap manual panel" id="manual" aria-labelledby="man-h">
+  <h2 id="man-h">Check or correct the labels</h2>
+  <p class="sub">Product data is often incomplete. Pick what’s actually printed on the pack.</p>
+  <div class="chips" id="species" role="group" aria-label="Type of product"></div>
+  <div class="chips" id="labels" role="group" aria-label="Labels on the pack"></div>
+</section>
+
+<section class="wrap guide" aria-labelledby="guide-h">
+  <h2 id="guide-h">Every label, ranked</h2>
+  <div id="guide" class="guide-grid"></div>
+  <p class="note">Simplified summaries of UK law and each scheme’s published standards. Schemes update their rules, so check the linked source before relying on a detail. Product data comes from <a href="https://world.openfoodfacts.org">Open Food Facts</a>, a crowd-sourced database.</p>
+</section>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="standards.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
