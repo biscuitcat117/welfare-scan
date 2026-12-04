@@ -21,6 +21,11 @@
     for (const [k, s] of Object.entries(SPECIES)) if (s.match.test(hay)) return k;
     return null;
   }
+  // Every product type the text mentions, e.g. a chicken and egg sandwich gives two.
+  function allSpecies(hay) {
+    return Object.entries(SPECIES).filter(([, s]) => s.match.test(hay)).map(([k]) => k)
+      .filter((k, _, a) => !(k === 'dairy' && a.length > 1)); // "cream", "butter" are often minor ingredients
+  }
   function matchLabels(sp, hay) {
     if (!sp) return [];
     return LABELS.filter((l) => l.sp === sp && l.match.test(hay)).map((l) => l.id);
@@ -50,7 +55,7 @@
     const sp = detectSpecies(hay);
     state = {
       product: { name: p.product_name || p.product_name_en || p.generic_name || 'Unnamed product', brand: p.brands, img: p.image_front_small_url, origins: p.origins, code },
-      sp, labels: matchLabels(sp, hay),
+      sp, labels: matchLabels(sp, hay), mixed: allSpecies(hay),
     };
     msg(sp ? 'Found it.' : 'Found it, but couldn’t tell what kind of product it is. Pick one below.');
     render(); syncManual(); remember();
@@ -80,6 +85,7 @@
     const base = sp ? BASELINE[sp] : null;
     const top = ranked[0] || base;
     const tier = top?.tier || 0;
+    const mixed = (state.mixed || []).length > 1 ? state.mixed : null;
 
     let h = '';
     if (p.sample) h += '<p class="sample">Sample product, not a real scan</p>';
@@ -99,9 +105,12 @@
     h += `<div class="verdict" style="--c:${TIER_COL[tier] || 'var(--line)'}">
       <div class="meter" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<span class="${i <= tier ? 'on' : ''}"></span>`).join('')}</div>
       <div class="meter-l"><span>Legal minimum</span><span>Highest</span></div>
-      <div class="vt">${tier ? esc(TIERS[tier].name) : 'Check the pack'}</div>
-      <p class="vf">${esc(top.fact || '')}</p></div>`;
-    h += `<div class="fig" role="img" aria-label="${esc(sceneAlt(top))}"><svg id="scene"></svg></div>`;
+      <div class="vt">${tier ? esc(TIERS[tier].name) : 'Production method unknown'}</div>
+      <p class="vf">${tier ? esc(top.fact || '') : 'No welfare label found, so we can’t score it. Check the pack for one of the labels below.'}</p></div>`;
+    if (mixed) {
+      h += `<div class="lab warn"><h3>More than one animal product?</h3><p>This looks like it contains ${mixed.map((k) => esc(SPECIES[k].name.toLowerCase())).join(' and ')}. A label such as “free range” may apply to only one of them. We’ve treated it as ${esc(SPECIES[sp].name.toLowerCase())}: <a href="#manual">change the product type</a> if that’s wrong.</p></div>`;
+    }
+    if (tier) h += `<div class="fig" role="img" aria-label="${esc(sceneAlt(top))}"><svg id="scene"></svg></div>`;
 
     const cards = ranked.length ? ranked : [base];
     for (const l of [...cards, ...info]) {
@@ -122,7 +131,7 @@
     }
     h += '<div class="actions"><a class="btn" href="#manual">Labels wrong? Edit them</a></div>';
     $('#result').innerHTML = h;
-    sceneData = { top, sp };
+    sceneData = tier ? { top, sp } : null;
     drawScene();
   }
 
@@ -232,7 +241,7 @@
   }
   $('#species').addEventListener('click', (e) => {
     const b = e.target.closest('[data-sp]'); if (!b) return;
-    if (state.sp !== b.dataset.sp) { state.sp = b.dataset.sp; state.labels = []; }
+    if (state.sp !== b.dataset.sp) { state.sp = b.dataset.sp; state.labels = []; state.mixed = null; }
     syncManual(); render(); remember();
   });
   $('#labels').addEventListener('click', (e) => {
